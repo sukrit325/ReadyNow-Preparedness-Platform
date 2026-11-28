@@ -1,0 +1,22 @@
+{
+  "name": "ReadyNow — Family Emergency Preparedness",
+  "short_name": "ReadyNow",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f1e4",
+  "theme_color": "#294f3b",
+  "description": "A caring offline-ready emergency preparedness companion for families.",
+  "categories": ["health", "education", "utilities"],
+  "shortcuts": [
+    { "name": "Offline Kit", "short_name": "Offline Kit", "url": "/offline-kit", "icons": [{ "src": "/favicon.png", "sizes": "192x192" }] },
+    { "name": "My Pocket Guide", "short_name": "Pocket Guide", "url": "/pocket-guide", "icons": [{ "src": "/favicon.png", "sizes": "192x192" }] },
+    { "name": "Family IDs", "short_name": "Family", "url": "/family", "icons": [{ "src": "/favicon.png", "sizes": "192x192" }] }
+  ],
+  "icons": [
+    { "src": "/favicon.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/favicon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

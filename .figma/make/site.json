@@ -1,0 +1,10 @@
+{
+  "description": "Helps individuals and families prepare for emergencies with personalized checklists, household supplies tracking, family safety tools, and accessible offline guidance.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
