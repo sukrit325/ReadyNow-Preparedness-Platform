@@ -134,7 +134,7 @@ export function OfflineKit(){
     const {record}=await downloadOfflineResource({id:resource.id,title:resource.title,size:resource.size,language},data,value=>setProgress(p=>({...p,[resource.id]:value})));
     setDownloads(current=>[...current.filter(x=>x.id!==record.id),record]);
     setProgress(p=>({...p,[resource.id]:0}));
-    if(saveFile)downloadOfflineResourcePdf(resource.id,resource.title,resource.description,language,data);
+    if(saveFile)await downloadOfflineResourcePdf(resource.id,resource.title,resource.description,language,data);
     return data;
   };
   const remove=async(id:string)=>{await removeOfflineResource(id);setDownloads(current=>current.filter(x=>x.id!==id))};
@@ -149,7 +149,7 @@ export function OfflineKit(){
           data:await download(resource,false),
         };
       }
-      downloadOfflineKitBundlePdf(language,bundle);
+      await downloadOfflineKitBundlePdf(language,bundle);
     }finally{
       setBusy(false);
     }

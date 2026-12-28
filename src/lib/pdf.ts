@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF as JsPdfType } from 'jspdf';
 import { triggerBlobDownload } from './download';
 
 const PAGE_WIDTH = 595.28;
@@ -209,12 +209,12 @@ function renderUnicodeLinePng(
 }
 
 class PdfWriter {
-  readonly doc: jsPDF;
+  readonly doc: JsPdfType;
   y: number;
   private docTitle: string;
 
-  constructor(title: string, subtitle: string, language: string) {
-    this.doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
+  constructor(JsPdfCtor: typeof import('jspdf').jsPDF, title: string, subtitle: string, language: string) {
+    this.doc = new JsPdfCtor({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
     this.docTitle = normalizePdfPunctuation(title);
     this.y = MARGIN_TOP;
     this.drawCoverHeader(title, subtitle, language);
@@ -827,8 +827,13 @@ export function renderInventorySection(pdf: PdfWriter, items: PdfInventoryItem[]
   }
 }
 
-export function downloadPocketGuidePdf(notes: PdfPocketNoteItem[], language: string) {
-  const pdf = new PdfWriter(
+async function createPdfWriter(title: string, subtitle: string, language: string): Promise<PdfWriter> {
+  const { jsPDF } = await import('jspdf');
+  return new PdfWriter(jsPDF, title, subtitle, language);
+}
+
+export async function downloadPocketGuidePdf(notes: PdfPocketNoteItem[], language: string) {
+  const pdf = await createPdfWriter(
     'ReadyNow Pocket Guide',
     'Your personal emergency notes, quick guides and saved safety lessons.',
     language,
@@ -837,7 +842,7 @@ export function downloadPocketGuidePdf(notes: PdfPocketNoteItem[], language: str
   triggerBlobDownload('readynow-pocket-guide-backup.pdf', pdf.finalizeBlob());
 }
 
-export function downloadHouseholdDataPdf(data: {
+export async function downloadHouseholdDataPdf(data: {
   language: string;
   household: PdfHouseholdProfile;
   members: PdfMemberItem[];
@@ -848,7 +853,7 @@ export function downloadHouseholdDataPdf(data: {
   inventory: PdfInventoryItem[];
   notes: PdfPocketNoteItem[];
 }) {
-  const pdf = new PdfWriter(
+  const pdf = await createPdfWriter(
     'ReadyNow Household Preparedness Plan',
     `${data.household.name || 'Household'} — Complete family, pet, contact, checklist and supply record.`,
     data.language,
@@ -867,14 +872,14 @@ export function downloadHouseholdDataPdf(data: {
   triggerBlobDownload('readynow-household-data.pdf', pdf.finalizeBlob());
 }
 
-export function downloadOfflineResourcePdf(
+export async function downloadOfflineResourcePdf(
   resourceId: string,
   title: string,
   description: string,
   language: string,
   data: unknown,
 ) {
-  const pdf = new PdfWriter(title, description, language);
+  const pdf = await createPdfWriter(title, description, language);
   const d = data as Record<string, unknown>;
   if (resourceId === 'handbook') {
     renderHandbookSection(pdf, d as { quickGuides: PdfGuideItem[]; petQuickGuides: PdfGuideItem[] });
@@ -912,11 +917,11 @@ export function downloadOfflineResourcePdf(
   triggerBlobDownload(`readynow-${resourceId}.pdf`, pdf.finalizeBlob());
 }
 
-export function downloadOfflineKitBundlePdf(
+export async function downloadOfflineKitBundlePdf(
   language: string,
   resources: Record<string, { title: string; description: string; data: unknown }>,
 ) {
-  const pdf = new PdfWriter(
+  const pdf = await createPdfWriter(
     'ReadyNow Complete Offline Kit',
     'All 8 preparedness guides, family & pet profiles, contacts, checklists, notes and myth facts.',
     language,

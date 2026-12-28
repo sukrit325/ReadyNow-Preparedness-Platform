@@ -66,7 +66,7 @@ export function Layout() {
     addEventListener('readynow:sync', syncStatus);
     addEventListener('storage', syncPrefs);
     document.addEventListener('mousedown', handleOutside);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
     return () => {
       removeEventListener('online', update);
       removeEventListener('offline', update);
@@ -168,7 +168,7 @@ export function Landing() {
   const [show, setShow] = useState(false);
   return <><section className="hero">
     <div className="hero-copy"><Eyebrow><i className="pulse-dot" /> Preparedness, made human</Eyebrow><h1>Ready for the <em>unexpected.</em><br/>Together, always.</h1><p>Small, thoughtful steps today can make all the difference tomorrow. ReadyNow helps your family feel calm, capable and connected.</p><div className="hero-actions"><button className="button primary" onClick={() => setShow(true)}>Get prepared <ArrowRight/></button><Link className="button secondary" to="/dashboard"><Play fill="currentColor"/> Explore ReadyNow</Link></div><div className="trust-row"><span><ShieldCheck/>Verified guidance</span><span><CloudOff/>Works offline</span><span><HeartPulse/>Made for families</span></div></div>
-    <div className="hero-scene"><img src="/assets/readynow-home.png" alt="A family beside a cottage in a sunlit garden"/><div className="floating-card one"><ShieldCheck/><span><strong>Your family plan</strong><small>Safe & saved offline</small></span></div><div className="floating-card two"><CheckCircle2/><span><strong>78% ready</strong><small>Three steps this week</small></span></div></div>
+    <div className="hero-scene"><img src="/assets/readynow-home.webp" alt="A family beside a cottage in a sunlit garden"/><div className="floating-card one"><ShieldCheck/><span><strong>Your family plan</strong><small>Safe & saved offline</small></span></div><div className="floating-card two"><CheckCircle2/><span><strong>78% ready</strong><small>Three steps this week</small></span></div></div>
   </section>
   <section className="landing-strip">{[['01','Know your risks','Personalized to where and how you live.'],['02','Prepare together','One calm step at a time.'],['03','Stay ready offline','Your essential plan stays with you.']].map(x => <div key={x[0]}><span>{x[0]}</span><strong>{x[1]}</strong><small>{x[2]}</small></div>)}</section>
   <section className="feature-intro"><Eyebrow>A caring companion</Eyebrow><h2>Everything your household needs,<br/>gathered in one safe place.</h2><div className="feature-cards"><Feature to="/checklist" icon={CheckCircle2} tone="sage" label="Personal plans" text="Small steps that build real confidence."/><Feature to="/learn" icon={BookOpen} tone="sky" label="ReadyNow Academy" text="Life-saving lessons, made simple."/><Feature to="/family" icon={Users} tone="yellow" label="Family safety" text="Keep the people you love connected."/></div></section>
