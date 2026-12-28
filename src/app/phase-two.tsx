@@ -7,8 +7,12 @@ import {
   Upload, Users, Wifi, X, Zap,
 } from 'lucide-react';
 import { downloadOfflineResource, loadDownloads, OfflineDownload, removeOfflineResource, storageEstimate } from '../lib/offline-kit';
+import { safeReadLocalStorageJson } from '../lib/download';
+import { downloadOfflineKitBundlePdf, downloadOfflineResourcePdf, formatChecklistSections } from '../lib/pdf';
 import { guides, loadPocketNotes } from '../lib/pocket-db';
-import { mythLibrary } from './myth-data';
+import { academyLessons } from './academy-pocket';
+import { mythLibrary, mythQuizQuestions } from './myth-data';
+import { defaultContacts, hazardData, initialChecklist, initialMembers } from './phase-one';
 import { scenarioLibrary } from './scenario-data';
 import { initialPetChecklist, initialPets, petHazardData, petLessons, petQuickGuides } from './pet-safety';
 import { useLanguage } from './i18n';
@@ -42,47 +46,116 @@ export function OfflineKit(){
   const [progress,setProgress]=useState<Record<string,number>>({});
   const [estimate,setEstimate]=useState<{usage:number;quota:number}|null>(null);
   const [busy,setBusy]=useState(false);
-  const [offlinePetPreview,setOfflinePetPreview]=useState<{pets:typeof initialPets;checklists:Record<string,boolean[]>}|null>(null);
+  const [offlinePetPreview,setOfflinePetPreview]=useState<{pets:typeof initialPets}|null>(null);
   const {language,t}=useLanguage();
-  useEffect(()=>{loadDownloads().then(setDownloads);storageEstimate().then(setEstimate)},[]);
+  useEffect(()=>{loadDownloads().then(setDownloads).catch(()=>undefined);storageEstimate().then(setEstimate).catch(()=>undefined)},[]);
   const payload=async(id:string)=>{
-    if(id==='family')return JSON.parse(localStorage.getItem('readynow-members')||'[]');
+    const members=safeReadLocalStorageJson('readynow-members',initialMembers);
+    const pets=safeReadLocalStorageJson('readynow-pets',initialPets);
+    const petChecklistFlags=safeReadLocalStorageJson('readynow-pet-checklist',initialPetChecklist);
+    const householdChecklistFlags=safeReadLocalStorageJson('readynow-checklist',initialChecklist);
+    const contacts=safeReadLocalStorageJson('readynow-contacts',defaultContacts);
+    if(id==='family')return {
+      household:safeReadLocalStorageJson('readynow-household',{name:'The Patel Household',location:'Pune, Maharashtra',type:'Multigenerational home'}),
+      members,
+    };
     if(id==='pets')return {
-      pets:JSON.parse(localStorage.getItem('readynow-pets')||JSON.stringify(initialPets)),
-      checklists:JSON.parse(localStorage.getItem('readynow-pet-checklist')||JSON.stringify(initialPetChecklist)),
-      guides:petQuickGuides,
-      lessons:petLessons.map(({id:lid,title,steps,warning,source})=>({id:lid,title,steps,warning,source})),
+      pets,
+      checklists:formatChecklistSections(petHazardData,petChecklistFlags),
+      guides:petQuickGuides.map(({id:gid,title,category,content,warning,source,updatedAt})=>({id:gid,title,category,content,warning,source,updatedAt})),
+      lessons:petLessons.map(({id:lid,title,category,description,time,steps,warning,source,sourceUrl})=>({id:lid,title,category,description,time,steps,warning,source,sourceUrl})),
     };
     if(id==='contacts')return {
       emergency:'112',
-      members:JSON.parse(localStorage.getItem('readynow-members')||'[]').map((m:{name:string;contact:string})=>({name:m.name,contact:m.contact})),
-      veterinarians:JSON.parse(localStorage.getItem('readynow-pets')||JSON.stringify(initialPets)).map((p:{name:string;vetName:string;vetPhone:string})=>({pet:p.name,vetName:p.vetName,vetPhone:p.vetPhone})),
+      householdContacts:contacts,
+      memberContacts:members.map(m=>({name:m.name,relation:m.relation,contact:m.contact})),
+      veterinarians:pets.map(p=>({pet:p.name,vetName:p.vetName,vetPhone:p.vetPhone})),
     };
     if(id==='checklists')return {
-      household:JSON.parse(localStorage.getItem('readynow-checklist')||'{}'),
-      pets:JSON.parse(localStorage.getItem('readynow-pet-checklist')||JSON.stringify(initialPetChecklist)),
+      household:formatChecklistSections(hazardData,householdChecklistFlags),
+      pets:formatChecklistSections(petHazardData,petChecklistFlags),
     };
-    if(id==='pocket')return await loadPocketNotes();
-    if(id==='handbook')return guides;
-    if(id==='academy')return {completed:JSON.parse(localStorage.getItem('readynow-completed-lessons')||'[]'),saved:(await loadPocketNotes()).filter(n=>n.kind==='saved'),petLessons:petLessons.map(({title,steps,warning,source})=>({title,steps,warning,source}))};
-    return {myths:mythLibrary.map(m=>({statement:m.statement,fact:m.fact,source:m.source,category:m.category}))};
+    if(id==='pocket'){
+      const notes=await loadPocketNotes();
+      return {
+        totalNotes:notes.length,
+        notes:notes.map(({id:nid,title,category,kind,pinned,content,warning,source,updatedAt})=>({
+          id:nid,
+          title,
+          category,
+          kind,
+          pinned,
+          content,
+          ...(warning?{warning}:{}),
+          ...(source?{source}:{}),
+          updatedAt,
+        })),
+      };
+    }
+    if(id==='handbook')return {
+      quickGuides:guides.map(({id:gid,title,category,content,warning,source,updatedAt})=>({id:gid,title,category,content,warning,source,updatedAt})),
+      petQuickGuides:petQuickGuides.map(({id:gid,title,category,content,warning,source,updatedAt})=>({id:gid,title,category,content,warning,source,updatedAt})),
+    };
+    if(id==='academy')return {
+      completedLessonIds:safeReadLocalStorageJson<string[]>('readynow-completed-lessons',[]),
+      lessons:academyLessons.map(({id:lid,title,category,description,time,steps,warning,source,sourceUrl})=>({id:lid,title,category,description,time,steps,warning,source,sourceUrl})),
+      petLessons:petLessons.map(({id:lid,title,category,description,time,steps,warning,source,sourceUrl})=>({id:lid,title,category,description,time,steps,warning,source,sourceUrl})),
+      savedPocketLessons:(await loadPocketNotes()).filter(n=>n.kind==='saved').map(({id:nid,title,category,content,source,updatedAt})=>({id:nid,title,category,content,source,updatedAt})),
+    };
+    return {
+      myths:mythLibrary.map(({id:mid,category,statement,fact,source,lessonTitle})=>({id:mid,category,statement,fact,source,lessonTitle})),
+      quizQuestions:mythQuizQuestions.map(({id:qid,category,question,options,answerIndex,explanation,lessonTitle})=>({
+        id:qid,
+        category,
+        question,
+        options,
+        correctOption:options[answerIndex],
+        explanation,
+        lessonTitle,
+      })),
+    };
   };
   const openOfflinePets=async()=>{
     try{
-      const cache=await caches.open('readynow-downloads-v1');
-      const res=await cache.match('/offline-data/pets.json');
-      if(res){const parsed=await res.json();setOfflinePetPreview({pets:parsed.data?.pets||[],checklists:parsed.data?.checklists||{}});return;}
+      if(typeof caches!=='undefined'){
+        const cache=await caches.open('readynow-downloads-v1');
+        const res=await cache.match('/offline-data/pets.json');
+        if(res){const parsed=await res.json();setOfflinePetPreview({pets:parsed.data?.pets||[]});return;}
+      }
     }catch{}
     setOfflinePetPreview({
-      pets:JSON.parse(localStorage.getItem('readynow-pets')||JSON.stringify(initialPets)),
-      checklists:JSON.parse(localStorage.getItem('readynow-pet-checklist')||JSON.stringify(initialPetChecklist)),
+      pets:safeReadLocalStorageJson('readynow-pets',initialPets),
     });
   };
-  const download=async(resource:typeof offlineResources[number])=>{dispatchEvent(new CustomEvent('readynow:sync',{detail:'start'}));setProgress(p=>({...p,[resource.id]:5}));const record=await downloadOfflineResource({id:resource.id,title:resource.title,size:resource.size,language},await payload(resource.id),value=>setProgress(p=>({...p,[resource.id]:value})));setDownloads(current=>[...current.filter(x=>x.id!==record.id),record]);setProgress(p=>({...p,[resource.id]:0}))};
+  const download=async(resource:typeof offlineResources[number],saveFile=true)=>{
+    dispatchEvent(new CustomEvent('readynow:sync',{detail:'start'}));
+    setProgress(p=>({...p,[resource.id]:5}));
+    const data=await payload(resource.id);
+    const {record}=await downloadOfflineResource({id:resource.id,title:resource.title,size:resource.size,language},data,value=>setProgress(p=>({...p,[resource.id]:value})));
+    setDownloads(current=>[...current.filter(x=>x.id!==record.id),record]);
+    setProgress(p=>({...p,[resource.id]:0}));
+    if(saveFile)downloadOfflineResourcePdf(resource.id,resource.title,resource.description,language,data);
+    return data;
+  };
   const remove=async(id:string)=>{await removeOfflineResource(id);setDownloads(current=>current.filter(x=>x.id!==id))};
-  const all=async()=>{setBusy(true);for(const resource of offlineResources)await download(resource);setBusy(false)};
+  const all=async()=>{
+    setBusy(true);
+    try{
+      const bundle:Record<string,{title:string;description:string;data:unknown}>={};
+      for(const resource of offlineResources){
+        bundle[resource.id]={
+          title:resource.title,
+          description:resource.description,
+          data:await download(resource,false),
+        };
+      }
+      downloadOfflineKitBundlePdf(language,bundle);
+    }finally{
+      setBusy(false);
+    }
+  };
   const fmt=(kb:number)=>kb>1024?`${(kb/1024).toFixed(1)} MB`:`${kb} KB`;
-  return <div className="page-wrap offline-kit-page"><PageHead eyebrow={t('Phase 2 · Offline readiness')} title={t('Emergency Offline Kit')} text={t('Choose exactly what should remain available when the internet disappears.')} action={<button className="button primary" disabled={busy} onClick={all}>{busy?<LoaderCircle className="spin"/>:<Download/>}{busy?t('Preparing kit…'):t('Download Everything')}</button>}/><section className="storage-card card"><div><HardDrive/><span><strong data-no-translate>{fmt(downloads.reduce((sum,item)=>sum+item.size,0))}</strong><small>{estimate?`${(estimate.usage/1048576).toFixed(1)} MB / ${(estimate.quota/1073741824).toFixed(1)} GB`:''}</small></span></div><div className="storage-bar"><i style={{width:`${Math.min(100,downloads.length/offlineResources.length*100)}%`}}/></div><span>{t('{ready} of {total} resources ready · Language: {lang}',{ready:downloads.length,total:offlineResources.length,lang:language.toUpperCase()})}</span></section><div className="offline-resource-list">{offlineResources.map(resource=>{const saved=downloads.find(item=>item.id===resource.id),value=progress[resource.id]||0;return <article className="card offline-resource" key={resource.id}><span className={`download-icon ${saved?'downloaded':''}`}><resource.icon/></span><div><h2>{t(resource.title)}</h2><p>{resource.description}</p><small data-no-translate>{fmt(resource.size)} · {saved?new Date(saved.downloadedAt).toLocaleDateString():t('Not downloaded')}</small>{value>0&&<div className="download-progress"><i style={{'--progress':`${value}%`} as React.CSSProperties}/><span>{value}%</span></div>}</div><span className={`download-status ${saved?'ready':''}`}>{saved?<><CheckCircle2/>{t('Available offline')}</>:<><CloudOff/>{t('Online only')}</>}</span><div className="offline-resource-actions">{resource.id==='pets'&&saved&&<button className="button secondary" onClick={openOfflinePets}><PawPrint/>{t('View saved pet kit')}</button>}{saved?<button className="button secondary" onClick={()=>remove(resource.id)}><Trash2/>{t('Remove Download')}</button>:<button className="button primary" disabled={value>0} onClick={()=>download(resource)}><Download/>{t('Download')}</button>}</div></article>})}</div>{offlinePetPreview&&<div className="modal-backdrop"><article className="simple-modal pocket-reader" role="dialog" aria-modal="true" aria-label={t('Saved Offline Pet Kit')}><button className="close" onClick={()=>setOfflinePetPreview(null)}><X/></button><span className="eyebrow">{t('Pet Safety & Profiles')} · {t('Available offline')}</span><h2>{t('Saved Offline Pet Kit')}</h2>{offlinePetPreview.pets.map(p=><div className="offline-pet-row" key={p.id}><div className="portrait pet-portrait">{p.photo?<img src={p.photo} alt={p.name}/>:<PawPrint/>}</div><div><strong data-no-translate>{p.name} ({p.breed})</strong><small data-no-translate>{p.vetName} {p.vetPhone} · {p.microchipId}</small><p>{[p.allergies,p.medicalConditions,p.medications].filter(Boolean).join(' · ')}</p></div></div>)}<div className="reader-actions"><Link className="button secondary" to="/missing-pet" onClick={()=>setOfflinePetPreview(null)}><AlertTriangle/>{t('Missing Pet Mode')}</Link><Link className="button primary" to="/pocket-guide" onClick={()=>setOfflinePetPreview(null)}><BookOpen/>{t('Open Pet Guides')}</Link></div></article></div>}<div className="offline-footnote"><Info/><span><strong>External links still need internet.</strong><small>Downloaded ReadyNow content, family information, pet profiles and notes remain local. Linked WHO, NDMA, Red Cross, AVMA, ASPCA, wikiHow and external video pages are not copied.</small></span><Link to="/sync-settings">{t('Synchronization settings')} <ArrowRight/></Link></div></div>;
+  return <div className="page-wrap offline-kit-page"><PageHead eyebrow={t('Phase 2 · Offline readiness')} title={t('Emergency Offline Kit')} text={t('Choose exactly what should remain available when the internet disappears.')} action={<button className="button primary" disabled={busy} onClick={all}>{busy?<LoaderCircle className="spin"/>:<Download/>}{busy?t('Preparing kit…'):t('Download Everything')}</button>}/><section className="storage-card card"><div><HardDrive/><span><strong data-no-translate>{fmt(downloads.reduce((sum,item)=>sum+item.size,0))}</strong><small>{estimate?`${(estimate.usage/1048576).toFixed(1)} MB / ${(estimate.quota/1073741824).toFixed(1)} GB`:''}</small></span></div><div className="storage-bar"><i style={{width:`${Math.min(100,downloads.length/offlineResources.length*100)}%`}}/></div><span>{t('{ready} of {total} resources ready · Language: {lang}',{ready:downloads.length,total:offlineResources.length,lang:language.toUpperCase()})}</span></section><div className="offline-resource-list">{offlineResources.map(resource=>{const saved=downloads.find(item=>item.id===resource.id),value=progress[resource.id]||0;return <article className="card offline-resource" key={resource.id}><span className={`download-icon ${saved?'downloaded':''}`}><resource.icon/></span><div><h2>{t(resource.title)}</h2><p>{resource.description}</p><small data-no-translate>{fmt(resource.size)} · {saved?new Date(saved.downloadedAt).toLocaleDateString():t('Not downloaded')}</small>{value>0&&<div className="download-progress"><i style={{'--progress':`${value}%`} as React.CSSProperties}/><span>{value}%</span></div>}</div><span className={`download-status ${saved?'ready':''}`}>{saved?<><CheckCircle2/>{t('Available offline')}</>:<><CloudOff/>{t('Online only')}</>}</span><div className="offline-resource-actions">{resource.id==='pets'&&saved&&<button className="button secondary" onClick={openOfflinePets}><PawPrint/>{t('View saved pet kit')}</button>}{saved?<><button className="button secondary" disabled={value>0} onClick={()=>download(resource)}><Download/>{t('Download')}</button><button className="button secondary" onClick={()=>remove(resource.id)}><Trash2/>{t('Remove Download')}</button></>:<button className="button primary" disabled={value>0} onClick={()=>download(resource)}><Download/>{t('Download')}</button>}</div></article>})}</div>{offlinePetPreview&&<div className="modal-backdrop"><article className="simple-modal pocket-reader" role="dialog" aria-modal="true" aria-label={t('Saved Offline Pet Kit')}><button className="close" onClick={()=>setOfflinePetPreview(null)}><X/></button><span className="eyebrow">{t('Pet Safety & Profiles')} · {t('Available offline')}</span><h2>{t('Saved Offline Pet Kit')}</h2>{offlinePetPreview.pets.map(p=><div className="offline-pet-row" key={p.id}><div className="portrait pet-portrait">{p.photo?<img src={p.photo} alt={p.name}/>:<PawPrint/>}</div><div><strong data-no-translate>{p.name} ({p.breed})</strong><small data-no-translate>{p.vetName} {p.vetPhone} · {p.microchipId}</small><p>{[p.allergies,p.medicalConditions,p.medications].filter(Boolean).join(' · ')}</p></div></div>)}<div className="reader-actions"><Link className="button secondary" to="/missing-pet" onClick={()=>setOfflinePetPreview(null)}><AlertTriangle/>{t('Missing Pet Mode')}</Link><Link className="button primary" to="/pocket-guide" onClick={()=>setOfflinePetPreview(null)}><BookOpen/>{t('Open Pet Guides')}</Link></div></article></div>}<div className="offline-footnote"><Info/><span><strong>External links still need internet.</strong><small>Downloaded ReadyNow content, family information, pet profiles and notes remain local. Linked WHO, NDMA, Red Cross, AVMA, ASPCA, wikiHow and external video pages are not copied.</small></span><Link to="/sync-settings">{t('Synchronization settings')} <ArrowRight/></Link></div></div>;
 }
 
 type Passage={title:string;content:string;source:string;url?:string;category:string};

@@ -8,6 +8,9 @@ import {
   ShoppingBag, Smartphone, Sparkles, Stethoscope, Trash2, Upload, Users, Volume2, Wifi, Wind, X, Zap,
 } from 'lucide-react';
 import { usePersistedState } from '../lib/persistence';
+import { safeReadLocalStorageJson } from '../lib/download';
+import { downloadHouseholdDataPdf, formatChecklistSections, PdfInventoryItem } from '../lib/pdf';
+import { loadPocketNotes } from '../lib/pocket-db';
 import { AcademyNav } from './academy-pocket';
 import { LanguageSelector, useLanguage } from './i18n';
 import { DashboardPetCard, HouseholdPetsSection, initialPetChecklist, initialPets, petHazardData, petInventorySeed } from './pet-safety';
@@ -19,14 +22,14 @@ type Member = {
   photo?: string; description: string; medical: string; access: string; contact: string; clothing?: string;
 };
 
-const initialMembers: Member[] = [
+export const initialMembers: Member[] = [
   { id: 'meera', name: 'Meera Patel', preferred: 'Meera', age: 38, relation: 'Household lead', initials: 'MP', description: '165 cm, brown eyes, shoulder-length dark hair', medical: 'Asthma — inhaler stored in go-bag', access: 'No accessibility requirements', contact: 'Arjun Patel · +91 98000 00000', clothing: 'Yellow kurta, blue scarf' },
   { id: 'arjun', name: 'Arjun Patel', preferred: 'Arjun', age: 41, relation: 'Partner', initials: 'AP', description: '178 cm, brown eyes, short dark hair', medical: 'No known medical alerts', access: 'No accessibility requirements', contact: 'Meera Patel · +91 98111 00000', clothing: 'Green shirt, dark trousers' },
   { id: 'nani', name: 'Leela Shah', preferred: 'Nani', age: 72, relation: 'Grandparent', initials: 'LS', description: '158 cm, grey hair, wears glasses', medical: 'Diabetes — medication morning and evening', access: 'Uses a walking cane; needs step-free route', contact: 'Meera Patel · +91 98111 00000', clothing: 'Cream sari, green cardigan' },
   { id: 'aanya', name: 'Aanya Patel', preferred: 'Aanya', age: 9, relation: 'Child', initials: 'AA', description: '132 cm, brown eyes, long dark hair', medical: 'Peanut allergy', access: 'May need calm, simple instructions', contact: 'Meera Patel · +91 98111 00000', clothing: 'Blue school top, grey shorts' },
 ];
 
-const hazardData = [
+export const hazardData = [
   { id: 'fire', label: 'Fire', icon: Flame, tone: 'terra', intro: 'Prevent fires, plan two exits and practise meeting safely outside.', tasks: ['Test every smoke alarm', 'Choose two exits from each room', 'Pick an outdoor meeting point', 'Practise a family fire drill', 'Store emergency numbers'] },
   { id: 'flood', label: 'Flood', icon: Droplets, tone: 'sky', intro: 'Know higher ground, protect documents and never enter moving water.', tasks: ['Identify the safest higher ground', 'Save the NDMA flood guidance', 'Waterproof important documents', 'Plan an evacuation route', 'Move chemicals above floor level'] },
   { id: 'earthquake', label: 'Earthquake', icon: Wind, tone: 'sage', intro: 'Secure heavy objects and practise Drop, Cover and Hold On.', tasks: ['Secure tall furniture', 'Identify safe cover spots', 'Move heavy objects to lower shelves', 'Practise Drop, Cover and Hold On', 'Keep shoes beside beds'] },
@@ -35,7 +38,7 @@ const hazardData = [
   { id: 'general', label: 'Household', icon: Home, tone: 'cream', intro: 'Create a connected plan that everyone can understand and access.', tasks: ['Choose a family meeting point', 'Prepare one go-bag per person', 'Store three days of water', 'Download emergency contacts', 'Review the plan together'] },
 ];
 
-const initialChecklist = Object.fromEntries(hazardData.map((hazard, index) => [hazard.id, hazard.tasks.map((_, task) => task < (index % 3) + 1)])) as Record<string, boolean[]>;
+export const initialChecklist = Object.fromEntries(hazardData.map((hazard, index) => [hazard.id, hazard.tasks.map((_, task) => task < (index % 3) + 1)])) as Record<string, boolean[]>;
 const inventorySeed = [
   { id: 1, name: 'Drinking water', category: 'Food and Water', quantity: 9, recommended: 12, unit: 'litres', icon: Droplets },
   { id: 2, name: 'Packaged meals', category: 'Food and Water', quantity: 8, recommended: 12, unit: 'meals', icon: PackageCheck },
@@ -220,7 +223,7 @@ export function Essentials() {
   {shopping&&<div className="modal-backdrop"><section className="simple-modal shopping-modal"><button className="close" onClick={()=>setShopping(null)}><X/></button><Eyebrow>Shopping options</Eyebrow><h2>{t('Find {name}',{name:t(shopping.name)})}</h2>{budget&&<div className="budget-note"><Sparkles/><span><strong>Budget-friendly preference is on</strong><small>Compare reusable, essential and economical bulk options where appropriate.</small></span></div>}<div className="shop-options">{shopLinks(shopping.name).map(([platform,url,note],index)=><a className={index===5?'alternative':''} href={url} target="_blank" rel="noreferrer" key={platform}><ShoppingBag/><span><strong>{t('Search on {platform}',{platform})}</strong><small>{note}</small></span><ExternalLink/></a>)}</div><p className="availability-note"><MapPin/>Platform service and product availability vary by location. ReadyNow does not verify live prices or stock.</p></section></div>}</div>;
 }
 
-const defaultContacts = [
+export const defaultContacts = [
   { role: 'Primary contact', name: 'Priya Shah', phone: '+91 98000 00000' },
   { role: 'Secondary contact', name: 'Rohan Patel', phone: '+91 98222 00000' },
   { role: 'Guardian', name: 'Neha Kapoor', phone: '+91 98333 00000' },
@@ -363,7 +366,7 @@ export function Resources() {
 }
 
 export function Settings() {
-  const {t}=useLanguage();
+  const {language,t}=useLanguage();
   const [profile,setProfile]=usePersistedState('readynow-household',{name:'The Patel Household',members:4,location:'Pune, Maharashtra',type:'Multigenerational home',mode:'standard',displayName:'Meera Patel',email:'meera@example.com',language:'English',notifications:true,learningReminders:false,largeText:false,reducedMotion:false});
   const [saved,setSaved]=useState(false);
   const [speaking,setSpeaking]=useState(false);
@@ -399,7 +402,17 @@ export function Settings() {
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
   };
-  const exportData=()=>{const blob=new Blob([JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('readynow')).map(k=>[k,JSON.parse(localStorage.getItem(k)||'null')])),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='readynow-household-data.json';a.click();URL.revokeObjectURL(a.href)};
+  const exportData=async()=>{
+    const defaultInventory:PdfInventoryItem[]=[...inventorySeed.map(({icon:_,...item})=>({...item,expiry:'',notes:'',status:'Auto'})),...petInventorySeed];
+    const members=safeReadLocalStorageJson('readynow-members',initialMembers);
+    const pets=safeReadLocalStorageJson('readynow-pets',initialPets);
+    const contacts=safeReadLocalStorageJson('readynow-contacts',defaultContacts);
+    const householdChecklists=formatChecklistSections(hazardData,safeReadLocalStorageJson('readynow-checklist',initialChecklist));
+    const petChecklists=formatChecklistSections(petHazardData,safeReadLocalStorageJson('readynow-pet-checklist',initialPetChecklist));
+    const inventory=safeReadLocalStorageJson('readynow-inventory',defaultInventory);
+    const notes=await loadPocketNotes().catch(()=>[]);
+    downloadHouseholdDataPdf({language,household:profile,members,pets,contacts,householdChecklists,petChecklists,inventory,notes});
+  };
   const clearData=()=>{if(confirm('Delete all ReadyNow data saved in this browser?')){Object.keys(localStorage).filter(k=>k.startsWith('readynow')).forEach(k=>localStorage.removeItem(k));location.assign('/')}};
   return <div className="page-wrap settings-page"><PageHead eyebrow="Profile and preferences" title="Settings" text="Manage how ReadyNow works for your household." action={<button className="button primary" onClick={()=>{setSaved(true);setTimeout(()=>setSaved(false),2000)}}>{saved?<Check/>:<SettingsIcon/>}{t(saved?'Saved':'Save settings')}</button>}/><div className="settings-layout"><nav>{[['personal','Personal information',CircleUserRound],['household','Household settings',Home],['access','Accessibility',Accessibility],['language','Language',Languages],['notifications','Notifications',Bell],['privacy','Privacy and data',Lock]].map(([id,label,Icon])=>{const I=Icon as typeof Home;return <a href={`#${id}`} key={id as string}><I/>{t(label as string)}</a>})}</nav><div className="settings-sections"><section className="card" id="personal"><Eyebrow>Personal information</Eyebrow><h2>Your profile</h2><div className="form-grid"><label>Display name<input value={profile.displayName??'Meera Patel'} onChange={e=>update('displayName',e.target.value)}/></label><label>Email<input type="email" value={profile.email??'meera@example.com'} onChange={e=>update('email',e.target.value)}/></label></div></section><section className="card" id="household"><Eyebrow>Household settings</Eyebrow><h2>Shared plan</h2><label>Household name<input value={profile.name} onChange={e=>update('name',e.target.value)}/></label><label>General location<input value={profile.location} onChange={e=>update('location',e.target.value)}/></label></section><section className="card" id="access"><Eyebrow>Accessibility and experience</Eyebrow><h2>Choose a comfortable presentation</h2><div className="mode-switch">{[['standard',Sparkles,'Standard Mode','Full navigation and visual progress.'],['elderly',Accessibility,'Elderly Mode','Larger actions, simpler choices and priority contacts.']].map(([mode,Icon,title,text])=>{const I=Icon as typeof Sparkles;return <button className={profile.mode===mode?'selected':''} onClick={()=>setMode(mode as 'standard'|'elderly')} key={mode as string}><I/><span><strong>{t(title as string)}</strong><small>{t(text as string)}</small></span><CheckCircle2/></button>})}</div><Toggle label="Use larger text" value={profile.mode==='elderly'||Boolean(profile.largeText)} onChange={toggleLargeText}/><Toggle label="Reduce decorative motion" value={Boolean(profile.reducedMotion)} onChange={v=>update('reducedMotion',v)}/><button className="voice-control" onClick={toggleVoice}><Volume2/><span><strong>Voice assistance preview</strong><small>Hear important page content read aloud.</small></span>{t(speaking?'Stop':'Play')}</button></section><section className="card" id="language"><Eyebrow>Language</Eyebrow><h2>Language preferences</h2><p className="setting-description">Choose a language for navigation and common actions. Verified content still awaiting translation is clearly identified in English.</p><LanguageSelector/></section><section className="card" id="notifications"><Eyebrow>Notifications</Eyebrow><h2>Helpful reminders</h2><Toggle label="Supply and checklist reminders" value={profile.notifications!==false} onChange={v=>update('notifications',v)}/><Toggle label="Learning reminders" value={Boolean(profile.learningReminders)} onChange={v=>update('learningReminders',v)}/></section><section className="card danger-zone" id="privacy"><Eyebrow>Privacy and data</Eyebrow><h2>Your information stays yours</h2><p>Phase 1 data is stored locally in this browser. Export a copy or remove it completely.</p><div><Link className="button secondary" to="/offline-kit"><CloudOff/>{t('Offline Kit')}</Link><Link className="button secondary" to="/sync-settings"><Download/>{t('Local data and sync')}</Link><button className="button secondary" onClick={exportData}><Download/>{t('Export my data')}</button><button className="delete-button" onClick={clearData}><Trash2/>{t('Delete all data')}</button></div></section></div></div></div>;
 }

@@ -6,6 +6,7 @@ import {
   PackageCheck, PawPrint, Pin, Play, Plus, Search, ShieldCheck, Trash2, Wifi, Wind, X, Zap, Droplets,
 } from 'lucide-react';
 import { deletePocketNote, loadPocketNotes, PocketNote, saveLessonToPocket, savePocketNote } from '../lib/pocket-db';
+import { downloadPocketGuidePdf } from '../lib/pdf';
 import { useLanguage } from './i18n';
 import { petLessons } from './pet-safety';
 
@@ -26,7 +27,7 @@ type AcademyLessonItem = {
   videoLabel?: string;
   videoUrl?: string;
 };
-const lessons: AcademyLessonItem[] = [
+export const academyLessons: AcademyLessonItem[] = [
   ...petLessons,
   {id:'first-aid',title:'First aid: respond with confidence',category:'First Aid',description:'Learn a calm first response for unresponsiveness, severe bleeding and urgent warning signs.',icon:HeartPulse,tone:'terra',time:'10 min',steps:['Check that the scene is safe before approaching.','Check responsiveness and normal breathing.','Call emergency services for serious illness or injury and follow dispatcher instructions.','Give only first aid you know how to provide and monitor the person.'],warning:'Call emergency services immediately for unresponsiveness, abnormal breathing, severe bleeding or stroke signs.',source:'Indian Red Cross first aid guidance',sourceUrl:'https://www.indianredcross.org/ircs/program/FirstAid',wiki:'https://www.wikihow.com/Perform-CPR'},
   {id:'fire',title:'Escape a home fire safely',category:'Fire Safety',description:'Practise two exits, staying low beneath smoke and meeting safely outside.',icon:Flame,tone:'rose',time:'8 min',steps:['Alert everyone and begin the practised escape plan.','Stay low beneath smoke and use the nearest safe exit.','Go directly to the outdoor meeting point.','Call emergency services and tell responders if anyone is missing.'],warning:'Never re-enter a burning building for people, pets or belongings.',source:'Red Cross home fire guidance',sourceUrl:'https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/fire.html',wiki:'https://www.wikihow.com/Escape-from-a-Fire'},
@@ -36,6 +37,7 @@ const lessons: AcademyLessonItem[] = [
   {id:'communication',title:'Build a family communication plan',category:'Emergency Communication',description:'Choose contacts, meeting points and simple messages before networks become busy.',icon:MessageCircle,tone:'cream',time:'6 min',steps:['Choose two out-of-area contacts.','Write down essential phone numbers.','Agree on household meeting points.','Use short text messages and conserve battery when networks are congested.'],warning:'For immediate danger, contact local emergency services instead of relying on family messages.',source:'Red Cross family emergency plan',sourceUrl:'https://www.redcross.org/get-help/how-to-prepare-for-emergencies/make-a-plan.html',wiki:'https://www.wikihow.com/Make-a-Disaster-Plan-for-Your-Family'},
   {id:'kit',title:'Prepare a practical emergency kit',category:'Survival Basics',description:'Build a useful household kit without unnecessary premium products.',icon:PackageCheck,tone:'sage',time:'12 min',steps:['Store safe water and shelf-stable food for household needs.','Add medicines, first-aid supplies and hygiene items.','Pack flashlights, batteries, power banks and communication tools.','Review quantities, expiry dates and household-specific needs regularly.'],warning:'Store medicines and hazardous items safely away from children.',source:'Red Cross survival kit guidance',sourceUrl:'https://www.redcross.org/get-help/how-to-prepare-for-emergencies/survival-kit-supplies.html',wiki:'https://www.wikihow.com/Make-an-Emergency-Kit'},
 ];
+const lessons = academyLessons;
 const explore=[
   ['Pet disaster preparedness','Pet Safety','Red Cross','https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/pet-safety.html'],
   ['First aid tips for pet owners','Pet Safety','AVMA','https://www.avma.org/resources-tools/pet-owners/emergencycare/first-aid-tips-pet-owners'],
@@ -84,7 +86,7 @@ export function Academy(){
 }
 
 export function PocketGuide(){
-  const {t}=useLanguage();
+  const {language,t}=useLanguage();
   const [notes,setNotes]=useState<PocketNote[]>([]);
   const [loading,setLoading]=useState(true);
   const [query,setQuery]=useState('');
@@ -97,7 +99,9 @@ export function PocketGuide(){
   const persist=async(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);const note:PocketNote={id:editor==='new'?crypto.randomUUID():editor!.id,title:String(form.get('title')),content:String(form.get('content')),category:String(form.get('category')),pinned:editor==='new'?false:editor!.pinned,kind:editor==='new'?'personal':editor!.kind,downloaded:true,updatedAt:new Date().toLocaleString(),source:editor==='new'?undefined:editor!.source};await savePocketNote(note);setNotes(notes.some(n=>n.id===note.id)?notes.map(n=>n.id===note.id?note:n):[note,...notes]);setEditor(null)};
   const togglePin=async(note:PocketNote)=>{const updated={...note,pinned:!note.pinned,updatedAt:new Date().toLocaleString()};await savePocketNote(updated);setNotes(notes.map(n=>n.id===note.id?updated:n));if(view?.id===note.id)setView(updated)};
   const remove=async(note:PocketNote)=>{if(note.kind==='quick'||!confirm(`Delete "${note.title}"?`))return;await deletePocketNote(note.id);setNotes(notes.filter(n=>n.id!==note.id));setView(null)};
-  const exportNotes=()=>{const blob=new Blob([JSON.stringify(notes,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='readynow-pocket-guide-backup.json';a.click();URL.revokeObjectURL(a.href)};
+  const exportNotes=()=>{
+    downloadPocketGuidePdf(notes,language);
+  };
   return <div className="page-wrap pocket-page"><div className="academy-top"><div><Eyebrow>{t('Offline emergency notebook')}</Eyebrow><h1>{t('My Pocket Guide')}</h1><p>{t('Your essential information, always within reach.')}</p></div><AcademyNav active="pocket"/></div><div className="pocket-status"><div className={online?'online':'offline'}>{online?<Wifi/>:<CloudOff/>}<span><strong>{t(online?'Online · local notes ready':'Offline · notes available')}</strong><small data-no-translate>{new Date().toLocaleDateString()}</small></span></div><button className="button secondary" onClick={exportNotes}><Download/>{t('Export backup')}</button></div><div className="pocket-tools"><label><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search notes and quick guides…')}/></label><button className="button primary" onClick={()=>setEditor('new')}><Plus/>{t('Create New Note')}</button></div>{loading?<div className="pocket-empty">Opening your offline notebook…</div>:<>
     {pinned.length>0&&<PocketSection title="Pinned Notes" eyebrow="Fast access" notes={pinned} onView={setView} onEdit={setEditor} onPin={togglePin}/>}
     <PocketSection title="My Emergency Notes" eyebrow="Personal notes" notes={personal} empty="Create a note for meeting points, medicine reminders or household instructions." onView={setView} onEdit={setEditor} onPin={togglePin}/>
